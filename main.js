@@ -543,7 +543,7 @@ const BAR_Z = -6.0, STAFF_Z = -7.75, DEN_Z = -6.2;
     [C.red, C.yellow, C.green, C.white, C.choc, C.rose].forEach((m, i) => {
       const x = -1.9 + i * 0.34; cyl(0.12, 0.1, 0.1, C.metal, x, FY + 0.99, STAFF_Z + 0.4, barn, 12); cyl(0.105, 0.105, 0.02, m, x, FY + 1.04, STAFF_Z + 0.4, barn, 12);
     });
-    cyl(0.2, 0.2, 0.02, C.cream, 0.6, FY + 0.95, STAFF_Z + 0.42); cyl(0.17, 0.17, 0.012, C.red, 0.6, FY + 0.965, STAFF_Z + 0.42);   // a pizza to make
+    cyl(0.2, 0.2, 0.02, C.cream, 0.12, FY + 0.95, STAFF_Z + 0.42); cyl(0.17, 0.17, 0.012, C.red, 0.12, FY + 0.965, STAFF_Z + 0.42);   // a pizza to make
     box(0.5, 0.2, 0.4, C.metal, 1.8, FY + 0.9, STAFF_Z + 0.4);                         // bar sink
   }
 
@@ -659,7 +659,55 @@ const BAR_Z = -6.0, STAFF_Z = -7.75, DEN_Z = -6.2;
     const kid = (g, o, h = 1.15) => { person(g, o); g.scale.setScalar(h / 1.7); return g; };
     // pizza chef at the oven, and a server behind the cake display
     person(group(-2.35, -6.72, -2.2), { shirt: C.white, legs: C.aub, skin: 1, hair: 1, apron: C.lavDeep, hat: true, arms: 0.3 });
-    person(group(0.95, -6.74, 0), { shirt: C.lav, legs: C.aub, skin: 0, hair: 2, apron: C.cream, long: true, arms: 0.28 });
+    // the baker, who makes the cakes and the bread: a finer figure with a tray of new loaves
+    const crust = mat('#c98a45', { roughness: 0.9 }), crustDark = mat('#a86a2e', { roughness: 0.9 }), jacket = mat('#fdfcf8', { roughness: 0.7 });
+    const loaf = (parent, x, y, z, s = 1, rot = 0) => {
+      const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.055 * s, 0.14 * s, 6, 12), crust); l.rotation.set(0, rot, Math.PI / 2); l.scale.set(1, 1, 0.8);
+      l.position.set(x, y, z); l.castShadow = true; parent.add(l);
+      for (const k of [-0.05, 0, 0.05]) { const c = box(0.012 * s, 0.012, 0.075 * s, crustDark, x + k * s, y + 0.047 * s, z, { parent, cast: false }); c.rotation.y = rot + 0.5; }
+      return l;
+    };
+    const limb = (g, a, b, r, m) => {
+      const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), len = va.distanceTo(vb);
+      const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 10), m); c.position.copy(va).add(vb).multiplyScalar(0.5);
+      c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize()); c.castShadow = true; g.add(c); return c;
+    };
+    const baker = group(0.3, -6.78, 0);
+    {
+      const g = baker, sk = skins[0], hr = hairs[3], trousers = mat('#3b4a63');
+      for (const s of [-0.1, 0.1]) { limb(g, [s, 0.1, 0], [s, 0.86, 0], 0.075, trousers); const sh = ball(0.085, C.black, s, 0.05, 0.05, g, 0.6); sh.scale.z = 1.6; }
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 6, 16), jacket); torso.position.y = 1.16; torso.scale.set(1, 1, 0.8); torso.castShadow = true; g.add(torso);
+      for (const s of [-0.05, 0.05]) for (const y of [1.08, 1.2, 1.32]) ball(0.014, C.metal, s, y, 0.153, g);        // jacket buttons
+      box(0.36, 0.62, 0.02, C.lav, 0, 0.9, 0.158, { parent: g }); box(0.38, 0.05, 0.03, C.lavDeep, 0, 1.19, 0.158, { parent: g });   // apron
+      const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.028, 8, 16), C.lavDeep); scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.47; g.add(scarf);
+      for (const s of [-1, 1]) {
+        ball(0.075, jacket, s * 0.22, 1.4, 0, g);
+        limb(g, [s * 0.23, 1.4, 0], [s * 0.25, 1.14, 0.08], 0.055, jacket);
+        limb(g, [s * 0.25, 1.14, 0.08], [s * 0.2, 1.17, 0.34], 0.047, sk);
+        ball(0.055, sk, s * 0.2, 1.18, 0.37, g);
+      }
+      cyl(0.055, 0.06, 0.08, sk, 0, 1.52, 0, g, 12);
+      const head = ball(0.13, sk, 0, 1.68, 0, g, 1.08);
+      for (const s of [-1, 1]) { ball(0.017, C.black, s * 0.047, 1.7, 0.118, g); ball(0.03, sk, s * 0.128, 1.68, 0, g); ball(0.028, C.rose, s * 0.078, 1.645, 0.098, g, 0.6); }
+      ball(0.022, sk, 0, 1.665, 0.128, g);
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.007, 6, 14, Math.PI), C.aub); smile.rotation.z = Math.PI; smile.position.set(0, 1.635, 0.118); g.add(smile);
+      const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.137, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hr); hairBack.position.set(0, 1.69, -0.03); hairBack.rotation.x = -0.6; g.add(hairBack);
+      cyl(0.125, 0.12, 0.09, C.white, 0, 1.815, 0, g, 18);                                   // baker hat: band and soft top
+      const top = ball(0.165, C.white, 0, 1.93, 0, g, 0.72); for (let i = 0; i < 6; i++) ball(0.07, C.white, Math.sin(i * 1.047) * 0.11, 1.9, Math.cos(i * 1.047) * 0.11, g);
+      box(0.56, 0.025, 0.34, C.metal, 0, 1.205, 0.42, { parent: g });                         // tray of new bread
+      loaf(g, -0.16, 1.265, 0.42, 1, 1.57); loaf(g, 0, 1.265, 0.42, 1.05, 1.57); loaf(g, 0.16, 1.265, 0.42, 1, 1.57);
+    }
+    // bread on the counter and on a rack behind the baker
+    const board = group(-0.3, BAR_Z, 0, barn, FY + 1.07);
+    box(0.5, 0.03, 0.4, C.oak, 0, 0.015, 0, { parent: board }); loaf(board, -0.09, 0.085, -0.06, 1.15, 0.3); loaf(board, 0.1, 0.085, 0.07, 1.1, -0.4);
+    const basket = cyl(0.17, 0.13, 0.13, mat('#b98a52', { roughness: 1 }), -0.75, FY + 1.135, BAR_Z - 0.05, barn, 14);
+    for (let i = 0; i < 4; i++) { const b = limb(barn, [-0.75 + (i - 1.5) * 0.06, FY + 1.12, BAR_Z - 0.05], [-0.75 + (i - 1.5) * 0.13, FY + 1.42, BAR_Z - 0.05 + (i % 2 ? 0.05 : -0.05)], 0.027, crust); b.castShadow = true; }   // baguettes
+    const rack = group(0.95, STAFF_Z + 0.4, 0, barn, FY + 0.94);
+    for (const y of [0.02, 0.3]) box(1.2, 0.025, 0.4, C.oak, 0, y, 0, { parent: rack });
+    for (const s of [-0.59, 0.59]) box(0.03, 0.32, 0.4, C.oak, s, 0.16, 0, { parent: rack });
+    for (let i = 0; i < 5; i++) { loaf(rack, -0.44 + i * 0.22, 0.09, 0, 1.15, 1.57); if (i < 4) loaf(rack, -0.33 + i * 0.22, 0.37, 0, 1.0, 1.57); }
+    label('Bread', 0.6, 0.18, barn, -0.5, 0.62, BAR_Z + 0.306);
+    animated.push(t => { baker.rotation.y = Math.sin(t * 0.45) * 0.22; baker.position.y = FY + Math.abs(Math.sin(t * 0.9)) * 0.012; });
     // play den
     const P = PLAY, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2;
     const jump1 = kid(group(7.95, -9.45, -0.6), { shirt: C.yellow, legs: C.blue, skin: 3, hair: 3, long: true, arms: 0.5 }, 1.1);
