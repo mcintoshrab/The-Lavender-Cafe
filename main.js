@@ -974,7 +974,11 @@ function showPlace(force) {
 const photos = document.getElementById('photos');
 document.getElementById('open-photos').addEventListener('click', () => { photos.hidden = false; photos.scrollTop = 0; });
 document.getElementById('close-photos').addEventListener('click', () => { photos.hidden = true; });
-addEventListener('keydown', e => { if (e.code === 'Escape') photos.hidden = true; });
+const help = document.getElementById('help');
+document.getElementById('open-help').addEventListener('click', () => { photos.hidden = true; help.hidden = false; help.scrollTop = 0; });
+document.getElementById('close-help').addEventListener('click', () => { help.hidden = true; });
+help.addEventListener('click', e => { if (e.target === help) help.hidden = true; });
+addEventListener('keydown', e => { if (e.code === 'Escape') { photos.hidden = true; help.hidden = true; } });
 document.querySelectorAll('#views button[data-view]').forEach(b => b.addEventListener('click', () => { if (pano.on) setPano(false); VIEWS[b.dataset.view](); showPlace(true); b.blur(); }));
 const intro = document.getElementById('intro');
 document.getElementById('start').addEventListener('click', () => { intro.classList.add('gone'); showPlace(true); });
@@ -1071,6 +1075,45 @@ function setPano(on) {
 panoBtn.addEventListener('click', () => { setPano(!pano.on); panoBtn.blur(); });
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Bees above the lavender. They stay in a box that follows the walker, so the field always has some near you.
+const bees = (() => {
+  const N = matchMedia('(pointer: coarse)').matches ? 50 : 90, SPAN = 34, r = rng(4242);
+  const body = new THREE.SphereGeometry(1, 10, 8); body.scale(0.026, 0.024, 0.045);
+  const col = [], p = body.attributes.position, c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getZ(i) / 0.045;
+    c.set(t > 0.62 ? '#2a2118' : (Math.floor((t + 1) * 3.2) % 2 ? '#2a2118' : '#f0b429'));
+    col.push(c.r, c.g, c.b);
+  }
+  body.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const wing = new THREE.BufferGeometry();
+  wing.setAttribute('position', new THREE.Float32BufferAttribute([
+    0.004, 0.02, 0.012, 0.06, 0.034, 0.0, 0.05, 0.03, -0.03, 0.004, 0.02, -0.012,
+    -0.004, 0.02, 0.012, -0.06, 0.034, 0.0, -0.05, 0.03, -0.03, -0.004, 0.02, -0.012], 3));
+  wing.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
+  const bodies = new THREE.InstancedMesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), N);
+  const wings = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ color: '#f4f7ff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), N);
+  bodies.frustumCulled = wings.frustumCulled = false; scene.add(bodies, wings);
+  const data = [];
+  for (let i = 0; i < N; i++) data.push({ x: r() * SPAN, z: r() * SPAN, y: 0.75 + r() * 0.9, a: r() * 6.283, s: 0.5 + r() * 0.9, w: 0.6 + r() * 1.6, k: r() * 6.283 });
+  const d = new THREE.Object3D(), wrap = (v, o) => o + ((((v - o) % SPAN) + SPAN * 1.5) % SPAN) - SPAN / 2;
+  const overField = (x, z) => x > TX + 2.6 && !(x > PAD.x0 - 0.5 && x < PAD.x1 + 0.5 && z > PAD.z0 - 0.5 && z < PAD.z1 + 0.5)
+    && !(x > PLAY.x0 - 0.6 && x < PLAY.x1 + 0.6 && z > PLAY.z0 - 0.6 && z < PLAY.z1 + 0.6) && !nearTrack(x, z, 2.5);
+  return t => {
+    for (let i = 0; i < N; i++) {
+      const b = data[i], u = t * b.s + b.k;
+      const hx = b.x + Math.sin(u * 0.9) * b.w * 1.6 + Math.sin(u * 2.3) * 0.35, hz = b.z + Math.cos(u * 0.7) * b.w * 1.6 + Math.cos(u * 1.9) * 0.35;
+      const x = wrap(hx, me.x), z = wrap(hz, me.z);
+      const vx = Math.cos(u * 0.9) * 0.9 * b.w * 1.6 + Math.cos(u * 2.3) * 0.8, vz = -Math.sin(u * 0.7) * 0.7 * b.w * 1.6 - Math.sin(u * 1.9) * 0.66;
+      d.position.set(x, b.y + Math.sin(u * 3.1) * 0.18, z); d.rotation.set(0, Math.atan2(vx, vz), 0);
+      d.scale.setScalar(overField(x, z) ? 1 : 0); d.updateMatrix(); bodies.setMatrixAt(i, d.matrix);
+      d.scale.y *= 0.4 + Math.abs(Math.sin(t * 60 + b.k)) * 1.6; d.updateMatrix(); wings.setMatrixAt(i, d.matrix);
+    }
+    bodies.instanceMatrix.needsUpdate = wings.instanceMatrix.needsUpdate = true;
+  };
+})();
+bees(0);
 panoReady = true; resize();
 let last = performance.now();
 renderer.setAnimationLoop(now => {
@@ -1084,6 +1127,7 @@ renderer.setAnimationLoop(now => {
     return;
   }
   step(dt);
+  bees(calm ? 0 : wind.value);
   renderer.render(scene, camera);
 });
 window.__cafe = { me, VIEWS, renderer, pano, scene, THREE };
