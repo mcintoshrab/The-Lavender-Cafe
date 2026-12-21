@@ -621,6 +621,34 @@ const BAR_Z = -6.0, STAFF_Z = -7.75, DEN_Z = -6.2;
     label('Play area', 1.0, 0.26, post, -0.05, 1.3, 0, -Math.PI / 2);
   }
 
+  // === blue neon heart lights ===
+  {
+    const neonBlue = new THREE.MeshBasicMaterial({ color: '#4fb4ff', toneMapped: false });
+    const halo = new THREE.MeshBasicMaterial({ color: '#2f8cff', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const pts = [];
+    for (let i = 0; i < 48; i++) {
+      const t = (i / 48) * Math.PI * 2;
+      pts.push(new THREE.Vector3(16 * Math.sin(t) ** 3 / 32, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 32 + 0.08, 0));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    const tubeGeo = new THREE.TubeGeometry(curve, 96, 0.022, 8, true), haloGeo = new THREE.TubeGeometry(curve, 96, 0.07, 8, true);
+    function heart(size, x, y, z, rot = 0, hang = 0) {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; g.scale.setScalar(size); barn.add(g);
+      g.add(new THREE.Mesh(tubeGeo, neonBlue), new THREE.Mesh(haloGeo, halo));
+      if (hang) for (const sx of [-0.28, 0.28]) box(0.008, hang, 0.008, C.black, x + Math.cos(rot) * sx * size, y + 0.42 * size + hang / 2, z - Math.sin(rot) * sx * size, { cast: false });
+    }
+    const glowAt = (x, y, z, power = 7) => { const l = new THREE.PointLight('#4aa8ff', power, 7, 2); l.position.set(x, y, z); scene.add(l); };
+    heart(1.5, 0, 5.75, -HZ + 0.24);                                   // big heart high on the back wall
+    heart(1.1, 0, 4.55, HZ - 0.24, Math.PI);                           // above the front doors, inside
+    heart(0.9, -HX + 0.22, 3.15, -3.45, Math.PI / 2);                  // above the TV
+    heart(0.9, -HX + 0.22, 3.3, 4.6, Math.PI / 2);                     // above the toilets
+    heart(0.45, -2.66, 1.55, 4.6, Math.PI / 2);                        // between the toilet doors
+    for (const z of [-6.75, -2.25, 2.25, 6.75]) for (const x of [-2.5, 2.5]) heart(0.7, x, 3.85, z, 0, H - 3.85 - 0.3);   // hung from the roof ties
+    heart(0.9, HX + LT / 2, 2.1, -HZ + 0.24);                          // play den wall
+    heart(0.6, 3.0, 1.75, 9.3 + 0.02);                                 // above the welcome desk
+    glowAt(0, 5.2, -HZ + 1.4, 10); glowAt(0, 4.3, HZ - 1.4); glowAt(-HX + 1.3, 3.0, 0.6, 9); glowAt(0, 3.6, -2.25); glowAt(0, 3.6, 4.5); glowAt(HX + LT / 2, 2.0, -HZ + 1.3, 5);
+  }
+
   // build the chairs and stools
   const chairFrame = parts([[0.42, 0.04, 0.42, 0, 0.45, 0], [0.42, 0.42, 0.04, 0, 0.72, 0.19],
     ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => [0.04, 0.45, 0.04, a * 0.18, 0.225, b * 0.18])]);
