@@ -365,6 +365,276 @@ for (let i = 0; i < BAYS; i++) {
 const hallGlow = new THREE.PointLight('#ffd9a8', 40, 18, 2); hallGlow.position.set(0, 4.1, 0); scene.add(hallGlow);
 
 // ---------------------------------------------------------------------------
+// Inside: the floor plan from the family drawing
+// ---------------------------------------------------------------------------
+const furnish = [];          // rectangles you cannot walk through; added to `solids` later
+const block = (x0, x1, z0, z1) => furnish.push({ x0, x1, z0, z1 });
+const PLAY = { x0: GX + 2.2, x1: GX + 9.6, z0: -10.5, z1: -2.5 };   // outside play lawn
+const BAR_Z = -6.0, STAFF_Z = -7.75, DEN_Z = -6.2;
+{
+  const FY = 0.06;           // top of the floor slab
+  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
+  const C = {
+    oak: mat('#b08a5e'), lav: mat('#9b84d6'), lavDeep: mat('#6a4fb8'), cream: mat('#f3ecdf'),
+    white: mat('#fbfaf7', { roughness: 0.4 }), sage: mat('#9db08a'), rose: mat('#e7a3b8'),
+    brick: mat('#a5573f', { roughness: 0.95 }), metal: mat('#c9ccd0', { roughness: 0.35, metalness: 0.7 }),
+    black: mat('#16141a', { roughness: 0.5 }), aub: mat('#2c2030', { roughness: 0.9 }),
+    blue: mat('#3f7fd0'), yellow: mat('#f2c230'), red: mat('#d9503f'), green: mat('#58a55c'),
+    choc: mat('#5a3a28'), fire: mat('#ff9a3c', { emissive: '#ff7a1a', emissiveIntensity: 2 }),
+    screen: mat('#1c2a44', { emissive: '#27406e', emissiveIntensity: 0.9, roughness: 0.2 }),
+    net: new THREE.MeshStandardMaterial({ color: '#20222a', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+    clear: new THREE.MeshStandardMaterial({ color: '#dff0f4', transparent: true, opacity: 0.2, roughness: 0.05, depthWrite: false }),
+    grass: new THREE.MeshLambertMaterial({ color: '#7fa85a' }),
+  };
+  const group = (x, z, rot = 0, parent = barn, y = FY) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; parent.add(g); return g; };
+  const cyl = (rt, rb, h, m, x, y, z, parent = barn, seg = 24) => {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); c.position.set(x, y, z);
+    c.castShadow = true; c.receiveShadow = true; parent.add(c); return c;
+  };
+  const ball = (r, m, x, y, z, parent = barn, sy = 1) => {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m); s.position.set(x, y, z); s.scale.y = sy;
+    s.castShadow = true; s.receiveShadow = true; parent.add(s); return s;
+  };
+  function label(text, w, h, parent, x, y, z, rot = 0, bg = '#fbf5ee', fg = PINK_DEEP) {
+    const t = canvasTex(512, Math.max(32, Math.round(512 * h / w)), (ctx, cw, ch) => {
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, ch); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `600 ${Math.round(ch * 0.52)}px "Jost", "Avenir Next", "Helvetica Neue", sans-serif`;
+      ctx.fillText(text, cw / 2, ch / 2 + ch * 0.04, cw * 0.9);
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+    m.position.set(x, y, z); m.rotation.y = rot; parent.add(m); return m;
+  }
+  // many boxes as one mesh: list of [w, h, d, x, y, z]
+  function parts(list) {
+    const gs = list.map(([w, h, d, x, y, z]) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); return g; });
+    let n = 0; gs.forEach(g => { n += g.attributes.position.count; });
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+    gs.forEach(g => { pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o); o += g.attributes.position.count * 3; });
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    return out;
+  }
+  const solidMesh = (list, m, parent = barn) => { const me2 = new THREE.Mesh(parts(list), m); me2.castShadow = true; me2.receiveShadow = true; parent.add(me2); return me2; };
+
+  // --- chairs: two instanced meshes for all of them ---
+  const chairs = [], stools = [];
+  const seat = (tx, tz, dx, dz) => chairs.push([tx + dx, tz + dz, Math.atan2(dx, dz)]);
+  function tableRound(x, z) {
+    cyl(0.62, 0.62, 0.05, C.oak, x, FY + 0.745, z); cyl(0.05, 0.05, 0.72, C.black, x, FY + 0.36, z); cyl(0.3, 0.32, 0.03, C.black, x, FY + 0.015, z);
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; seat(x, z, Math.sin(a) * 0.98, Math.cos(a) * 0.98); }
+    block(x - 0.55, x + 0.55, z - 0.55, z + 0.55);
+  }
+  function tableSquare(x, z) {          // 6 seats
+    box(1.3, 0.05, 1.3, C.oak, x, FY + 0.745, z); cyl(0.06, 0.06, 0.72, C.black, x, FY + 0.36, z, barn, 12); box(0.7, 0.03, 0.7, C.black, x, FY + 0.015, z);
+    for (const s of [-1, 1]) { seat(x, z, -0.33, s * 0.98); seat(x, z, 0.33, s * 0.98); seat(x, z, s * 0.98, 0); }
+    block(x - 0.62, x + 0.62, z - 0.62, z + 0.62);
+  }
+  function tableRect(x, z) {            // 10 seats, long side along Z
+    box(1.0, 0.06, 3.2, C.oak, x, FY + 0.745, z);
+    for (const s of [-1, 1]) { box(0.7, 0.72, 0.08, C.oak, x, FY + 0.36, z + s * 1.25); seat(x, z, 0, s * 1.95); }
+    for (const s of [-1, 1]) for (const dz of [-1.125, -0.375, 0.375, 1.125]) seat(x, z, s * 0.85, dz);
+    block(x - 0.5, x + 0.5, z - 1.6, z + 1.6);
+  }
+  function tableSmall(x, z) {           // 2 seats
+    box(0.7, 0.04, 0.7, C.oak, x, FY + 0.745, z); cyl(0.04, 0.04, 0.72, C.black, x, FY + 0.36, z, barn, 10); cyl(0.22, 0.24, 0.03, C.black, x, FY + 0.015, z);
+    for (const s of [-1, 1]) seat(x, z, 0, s * 0.62);
+    block(x - 0.33, x + 0.33, z - 0.33, z + 0.33);
+  }
+  function fence(x0, z0, x1, z1, parent = barn, y = FY, m = C.white) {
+    const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), len = alongX ? x1 - x0 : z1 - z0, n = Math.max(2, Math.round(Math.abs(len) / 0.16)), list = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, px = alongX ? x0 + len * t : x0, pz = alongX ? z0 : z0 + len * t;
+      list.push([0.07, i % 6 === 0 ? 0.92 : 0.8, 0.07, px, y + (i % 6 === 0 ? 0.46 : 0.4), pz]);
+    }
+    for (const ry of [0.25, 0.62]) list.push(alongX ? [Math.abs(len), 0.06, 0.04, (x0 + x1) / 2, y + ry, z0] : [0.04, 0.06, Math.abs(len), x0, y + ry, (z0 + z1) / 2]);
+    solidMesh(list, m, parent);
+    block(Math.min(x0, x1) - 0.05, Math.max(x0, x1) + 0.05, Math.min(z0, z1) - 0.05, Math.max(z0, z1) + 0.05);
+  }
+  // --- play things ---
+  function trampoline(g, r) {
+    cyl(r - 0.18, r - 0.18, 0.03, C.black, 0, 0.55, 0, g, 32);
+    const pad = new THREE.Mesh(new THREE.TorusGeometry(r - 0.08, 0.11, 10, 40), C.blue); pad.rotation.x = Math.PI / 2; pad.position.y = 0.56; pad.castShadow = true; g.add(pad);
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, px = Math.sin(a) * r, pz = Math.cos(a) * r;
+      cyl(0.025, 0.025, 2.1, C.metal, px, 1.05, pz, g, 8); ball(0.06, C.blue, px, 2.12, pz, g);
+    }
+    const net = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.5, 32, 1, true), C.net); net.position.y = 1.35; g.add(net);
+    block(g.position.x - r, g.position.x + r, g.position.z - r, g.position.z + r);
+  }
+  function swingSet(g, w) {              // top bar along local Z
+    box(0.08, 0.08, w, C.red, 0, 1.95, 0, { parent: g });
+    for (const s of [-1, 1]) for (const k of [-1, 1]) {
+      const leg = box(0.07, 2.1, 0.07, C.red, k * 0.45, 0.98, s * w / 2, { parent: g }); leg.rotation.z = -k * 0.44;
+    }
+    [-w / 4, w / 4].forEach((z, i) => {
+      for (const d of [-0.2, 0.2]) box(0.015, 1.42, 0.015, C.metal, 0, 1.22, z + d, { parent: g, cast: false });
+      box(0.2, 0.04, 0.46, i ? C.yellow : C.blue, 0, 0.5, z, { parent: g });
+    });
+    const p = g.position; block(p.x - 0.5, p.x + 0.5, p.z - w / 2 - 0.1, p.z + w / 2 + 0.1);
+  }
+  function slide(g, top) {               // steps at local -X, chute runs to +X
+    const run = top * 1.9;
+    box(0.7, 0.06, 0.7, C.red, 0, top, 0, { parent: g });
+    for (const sx of [-0.32, 0.32]) for (const sz of [-0.32, 0.32]) box(0.06, top + 0.6, 0.06, C.red, sx, (top + 0.6) / 2, sz, { parent: g });
+    for (const sz of [-0.32, 0.32]) box(0.7, 0.05, 0.05, C.red, 0, top + 0.58, sz, { parent: g });
+    const n = Math.round(top / 0.22);
+    for (let i = 1; i <= n; i++) box(0.22, 0.04, 0.6, C.blue, -0.35 - (n - i + 1) * 0.2, top * i / (n + 1), 0, { parent: g });
+    const ang = Math.atan2(top - 0.12, run), len = Math.hypot(top - 0.12, run);
+    const ch = new THREE.Group(); ch.position.set(0.35 + run / 2, (top + 0.12) / 2, 0); ch.rotation.z = -ang; g.add(ch);
+    box(len, 0.04, 0.56, C.yellow, 0, 0, 0, { parent: ch });
+    for (const sz of [-0.29, 0.29]) box(len, 0.16, 0.04, C.yellow, 0, 0.08, sz, { parent: ch });
+    box(0.5, 0.04, 0.56, C.yellow, 0.35 + run + 0.22, 0.12, 0, { parent: g });
+  }
+
+  // === staff only: kitchen, staff room and cleaning store behind the bar ===
+  box(W - 0.3, 3.4, 0.12, C.aub, 0, FY + 1.7, STAFF_Z);                              // wall behind the bar
+  box(0.12, 3.4, HZ + STAFF_Z, C.cream, HX, FY + 1.7, (-HZ + STAFF_Z) / 2);          // wall to the play den
+  box(0.9, 2.05, 0.05, C.lav, 3.7, FY + 1.03, STAFF_Z + 0.08);                       // staff door
+  label('Staff only', 0.8, 0.2, barn, 3.7, 1.75, STAFF_Z + 0.115);
+  box(5.2, 0.9, 0.6, C.metal, 1.3, FY + 0.45, -HZ + 0.45);                           // kitchen counter and sinks
+  for (const x of [0, 1.1]) box(0.7, 0.04, 0.42, C.black, x, FY + 0.91, -HZ + 0.45);
+  box(1.6, 0.75, 0.8, C.oak, 2.2, FY + 0.38, -9.4);                                  // staff table
+  box(2.0, 2.6, 1.7, C.cream, -HX + 1.1, FY + 1.3, -HZ + 0.95);                      // cleaning store
+  label('Cleaning store', 1.3, 0.22, barn, -HX + 2.115, 2.2, -HZ + 0.95, Math.PI / 2);
+  label('Staff room', 1.3, 0.22, barn, 1.3, 2.2, -HZ + 0.17);
+  block(-HX, HX, -HZ, BAR_Z + 0.45);                                                 // customers stop at the bar
+  block(HX - 0.1, HX + 0.1, -HZ, STAFF_Z);
+
+  // === the bar: cakes, pizza oven, ingredients. Neon logo above ===
+  {
+    const neonTex = new THREE.TextureLoader().load('logo-neon.jpg'); neonTex.colorSpace = THREE.SRGBColorSpace; neonTex.anisotropy = 8;
+    const nw = 4.8, nh = nw * 667 / 2048;
+    const neon = new THREE.Mesh(new THREE.PlaneGeometry(nw, nh), new THREE.MeshBasicMaterial({ map: neonTex, toneMapped: false }));
+    neon.position.set(-0.6, FY + 2.5, STAFF_Z + 0.075); barn.add(neon);
+    const glow = new THREE.PointLight('#b48cff', 14, 9, 2); glow.position.set(-0.6, 2.5, STAFF_Z + 1.2); scene.add(glow);
+
+    box(6.0, 1.02, 0.6, C.oak, -0.6, FY + 0.51, BAR_Z); box(6.2, 0.05, 0.75, C.white, -0.6, FY + 1.045, BAR_Z);   // front counter
+    label('Cakes', 1.2, 0.3, barn, 0.9, 0.62, BAR_Z + 0.305); label('Pizza', 1.2, 0.3, barn, -2.6, 0.62, BAR_Z + 0.305);
+    // cake display
+    box(1.7, 0.03, 0.5, C.white, 0.9, FY + 1.09, BAR_Z); box(1.7, 0.03, 0.5, C.white, 0.9, FY + 1.3, BAR_Z);
+    box(1.7, 0.46, 0.5, C.clear, 0.9, FY + 1.31, BAR_Z, { cast: false, receive: false }).renderOrder = 2;
+    const cakeCols = [C.choc, C.rose, C.cream, C.lav, C.yellow, C.choc];
+    cakeCols.forEach((m, i) => {
+      const x = 0.25 + i * 0.26, up = i % 2 ? 1.33 : 1.12;
+      cyl(0.1, 0.1, 0.09, m, x, FY + up + 0.04, BAR_Z, barn, 14); ball(0.03, C.red, x, FY + up + 0.1, BAR_Z);
+    });
+    cyl(0.2, 0.2, 0.02, C.white, 2.0, FY + 1.19, BAR_Z); cyl(0.03, 0.08, 0.12, C.white, 2.0, FY + 1.13, BAR_Z, barn, 10);     // cake stand
+    cyl(0.16, 0.16, 0.12, C.choc, 2.0, FY + 1.26, BAR_Z); cyl(0.165, 0.165, 0.025, C.rose, 2.0, FY + 1.33, BAR_Z);
+    box(0.36, 0.26, 0.3, C.black, -1.0, FY + 1.2, BAR_Z);                              // till
+    for (const x of [-2.6, -1.6, -0.4, 0.8]) stools.push([x, BAR_Z + 0.75, 0]);
+    // back counter with the pizza oven and the ingredients
+    box(7.0, 0.9, 0.6, C.oak, -0.9, FY + 0.45, STAFF_Z + 0.37); box(7.0, 0.04, 0.64, C.white, -0.9, FY + 0.92, STAFF_Z + 0.37);
+    const ov = group(-3.2, STAFF_Z + 0.5);
+    box(1.3, 0.25, 1.0, C.brick, 0, 1.06, 0, { parent: ov });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.62, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), C.brick); dome.position.y = 1.18; dome.castShadow = true; ov.add(dome);
+    box(0.5, 0.3, 0.06, C.black, 0, 1.33, 0.6, { parent: ov }); box(0.4, 0.2, 0.02, C.fire, 0, 1.3, 0.632, { parent: ov, cast: false });
+    cyl(0.1, 0.1, 1.7, C.black, 0, 2.6, -0.1, ov, 12);
+    const fire = new THREE.PointLight('#ff8a3a', 3, 3.5, 2); fire.position.set(-3.2, 1.4, STAFF_Z + 1.3); scene.add(fire);
+    [C.red, C.yellow, C.green, C.white, C.choc, C.rose].forEach((m, i) => {
+      const x = -1.9 + i * 0.34; cyl(0.12, 0.1, 0.1, C.metal, x, FY + 0.99, STAFF_Z + 0.4, barn, 12); cyl(0.105, 0.105, 0.02, m, x, FY + 1.04, STAFF_Z + 0.4, barn, 12);
+    });
+    cyl(0.2, 0.2, 0.02, C.cream, 0.6, FY + 0.95, STAFF_Z + 0.42); cyl(0.17, 0.17, 0.012, C.red, 0.6, FY + 0.965, STAFF_Z + 0.42);   // a pizza to make
+    box(0.5, 0.2, 0.4, C.metal, 1.8, FY + 0.9, STAFF_Z + 0.4);                         // bar sink
+  }
+
+  // === toilets near the front doors, with a sink ===
+  {
+    const x0 = -HX + 0.1, x1 = -2.7, z0 = 2.6, z1 = 6.6;
+    box(x1 - x0, 2.55, z1 - z0, C.cream, (x0 + x1) / 2, FY + 1.275, (z0 + z1) / 2);
+    for (const z of [3.6, 5.6]) { box(0.05, 2.05, 0.85, C.lav, x1 + 0.03, FY + 1.03, z); ball(0.04, C.metal, x1 + 0.08, FY + 1.0, z + 0.3); }
+    label('Toilets', 1.3, 0.3, barn, x1 + 0.012, 2.32, 4.6, Math.PI / 2);
+    box(1.4, 0.85, 0.5, C.oak, -3.55, FY + 0.43, z1 + 0.26); box(1.44, 0.04, 0.54, C.white, -3.55, FY + 0.87, z1 + 0.26);           // sink
+    cyl(0.2, 0.16, 0.1, C.white, -3.55, FY + 0.94, z1 + 0.27); cyl(0.015, 0.015, 0.2, C.metal, -3.55, FY + 1.0, z1 + 0.08, barn, 8);
+    box(0.9, 0.7, 0.03, C.metal, -3.55, FY + 1.6, z1 + 0.02, { cast: false });
+    block(x0, x1, z0, z1 + 0.52);
+  }
+
+  // === by the door: lavender doormat, welcome desk, swirly seat ===
+  {
+    const matTex = canvasTex(512, 300, (ctx, w, h) => {
+      ctx.fillStyle = '#8f78cf'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = '#f3ecdf'; ctx.lineWidth = 8; ctx.strokeRect(16, 16, w - 32, h - 32);
+      ctx.fillStyle = '#f3ecdf'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'italic 600 92px Georgia, serif'; ctx.fillText('Welcome', w / 2, h / 2 - 20);
+      ctx.fillStyle = '#5b3fa6'; for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(w / 2 + s * (60 + i * 16), h - 70 - (i % 2) * 8, 7, 14, s * 0.5, 0, 7); ctx.fill(); }
+    });
+    const dm = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.05), new THREE.MeshStandardMaterial({ map: matTex, roughness: 1 }));
+    dm.rotation.x = -Math.PI / 2; dm.position.set(0, FY + 0.012, HZ - 0.85); dm.receiveShadow = true; barn.add(dm);
+    box(1.5, 1.05, 0.6, C.lavDeep, 3.0, FY + 0.525, 9.3); box(1.6, 0.05, 0.7, C.oak, 3.0, FY + 1.07, 9.3);
+    label('Welcome', 1.2, 0.3, barn, 3.0 - 0.0, 0.7, 9.3 + 0.305); block(2.25, 3.75, 9.0, 9.6);
+    const sw = group(-3.3, 9.9);          // swirly seat: a round seat that winds up to a centre post
+    cyl(0.62, 0.62, 0.4, C.lav, 0, 0.2, 0, sw, 28); cyl(0.6, 0.6, 0.06, C.rose, 0, 0.43, 0, sw, 28);
+    cyl(0.26, 0.3, 0.5, C.lavDeep, 0, 0.7, 0, sw, 20); ball(0.26, C.lavDeep, 0, 0.95, 0, sw, 0.5);
+    for (let i = 0; i < 10; i++) { const a = i * 0.63; ball(0.05, C.cream, Math.sin(a) * (0.58 - i * 0.03), 0.47, Math.cos(a) * (0.58 - i * 0.03), sw); }
+    block(-3.9, -2.7, 9.3, 10.5);
+  }
+
+  // === chilling area: sofas, bean bags, TV ===
+  {
+    box(0.06, 0.85, 1.5, C.black, -HX + 0.14, FY + 1.75, -3.45); box(0.02, 0.76, 1.4, C.screen, -HX + 0.18, FY + 1.75, -3.45, { cast: false });
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 4.6), mat('#cfc3ee', { roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(-2.95, FY + 0.01, -2.1); rug.receiveShadow = true; barn.add(rug);
+    const sofa = (x, z, rot, m) => {
+      const g = group(x, z, rot);
+      box(2.0, 0.42, 0.85, m, 0, 0.21, 0, { parent: g }); box(2.0, 0.5, 0.22, m, 0, 0.62, 0.32, { parent: g });
+      for (const s of [-1, 1]) box(0.2, 0.6, 0.85, m, s * 0.9, 0.3, 0, { parent: g });
+      for (const s of [-0.45, 0.45]) box(0.8, 0.14, 0.55, C.cream, s, 0.46, -0.1, { parent: g });
+    };
+    sofa(-1.75, -3.45, Math.PI / 2, C.lav); block(-2.2, -1.3, -4.5, -2.4);
+    sofa(-3.2, -0.35, 0, C.sage); block(-4.25, -2.15, -0.8, 0.1);
+    [[-3.75, -1.75, C.rose], [-2.75, -2.0, C.lavDeep], [-3.7, -4.75, C.yellow]].forEach(([x, z, m]) => ball(0.42, m, x, FY + 0.27, z, barn, 0.68));
+    box(0.9, 0.06, 0.55, C.oak, -3.0, FY + 0.36, -3.3); for (const s of [-1, 1]) box(0.05, 0.34, 0.5, C.oak, -3.0 + s * 0.38, FY + 0.17, -3.3);
+    block(-3.45, -2.55, -3.6, -3.0);
+  }
+
+  // === tables. Round: 4 seats. Square: 6 seats. Rectangle: 10 seats ===
+  tableRect(1.9, -1.9); tableSquare(2.3, 2.6); tableSquare(2.3, 6.0);                      // main hall
+  tableRound(6.1, -4.1); tableSquare(8.2, -4.2); tableSquare(6.0, 1.0); tableRect(6.0, 5.6);   // garden room
+  for (let i = 0; i < 6; i++) tableSmall(8.75, 3.4 + i * 1.38);
+
+  // === play den in the garden room ===
+  {
+    const tex = canvasTex(256, 256, (ctx, w) => {
+      const cols = ['#b9a6ea', '#f3c1d0', '#bfd2ab', '#f6e7b0']; const n = 4, s = w / n;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { ctx.fillStyle = cols[(i + j * 3) % 4]; ctx.fillRect(i * s, j * s, s, s); ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.strokeRect(i * s, j * s, s, s); }
+    }, 0.5, 0.5);
+    box(LT - 0.2, 0.03, DEN_Z + HZ - 0.1, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }), HX + LT / 2, FY + 0.015, (DEN_Z - HZ) / 2, { cast: false });
+    fence(HX + 0.15, DEN_Z, 7.9, DEN_Z); fence(9.2, DEN_Z, GX - 0.12, DEN_Z); fence(HX + 0.05, STAFF_Z, HX + 0.05, DEN_Z);
+    label('Play den', 1.2, 0.3, barn, 6.6, 1.05, DEN_Z + 0.06);
+    trampoline(group(7.95, -9.45), 1.3);
+    swingSet(group(5.55, -9.7), 2.2);
+    slide(group(5.75, -7.15), 0.85);
+    block(5.2, 8.0, -7.5, -6.8);
+  }
+
+  // === outside play area in the garden ===
+  {
+    const P = PLAY, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2;
+    box(P.x1 - P.x0, 0.05, P.z1 - P.z0, C.grass, cx, -0.02, cz, { cast: false, parent: scene });
+    fence(P.x0, P.z0, P.x1, P.z0, scene, 0, C.cream); fence(P.x0, P.z1, P.x1, P.z1, scene, 0, C.cream); fence(P.x1, P.z0, P.x1, P.z1, scene, 0, C.cream);
+    fence(P.x0, P.z0, P.x0, -5.2, scene, 0, C.cream); fence(P.x0, -3.9, P.x0, P.z1, scene, 0, C.cream);
+    swingSet(group(cx + 1.2, P.z0 + 2.2, Math.PI / 2, scene, 0), 3.0);
+    block(cx - 0.4, cx + 2.8, P.z0 + 1.7, P.z0 + 2.7);
+    slide(group(P.x0 + 2.2, cz + 1.6, 0, scene, 0), 1.3); block(P.x0 + 1.2, P.x0 + 5.6, cz + 1.2, cz + 2.0);
+    trampoline(group(P.x1 - 1.9, cz + 1.4, 0, scene, 0), 1.2);
+    const bench = group(P.x0 + 1.6, P.z0 + 0.7, Math.PI, scene, 0);
+    box(1.6, 0.06, 0.4, C.oak, 0, 0.45, 0, { parent: bench }); box(1.6, 0.4, 0.05, C.oak, 0, 0.75, 0.2, { parent: bench });
+    for (const s of [-0.7, 0.7]) box(0.06, 0.45, 0.4, C.oak, s, 0.22, 0, { parent: bench });
+    const post = group(P.x0 - 0.1, -3.6, 0, scene, 0); box(0.08, 1.5, 0.08, C.oak, 0, 0.75, 0, { parent: post });
+    label('Play area', 1.0, 0.26, post, -0.05, 1.3, 0, -Math.PI / 2);
+  }
+
+  // build the chairs and stools
+  const chairFrame = parts([[0.42, 0.04, 0.42, 0, 0.45, 0], [0.42, 0.42, 0.04, 0, 0.72, 0.19],
+    ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => [0.04, 0.45, 0.04, a * 0.18, 0.225, b * 0.18])]);
+  const chairPad = parts([[0.38, 0.05, 0.38, 0, 0.49, 0]]);
+  const stoolGeo = parts([[0.36, 0.05, 0.36, 0, 0.76, 0], ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => [0.035, 0.75, 0.035, a * 0.15, 0.375, b * 0.15]), [0.3, 0.03, 0.03, 0, 0.3, 0.15]]);
+  const inst = (geo, m, list) => {
+    const im = new THREE.InstancedMesh(geo, m, list.length), d = new THREE.Object3D();
+    list.forEach(([x, z, r], i) => { d.position.set(x, FY, z); d.rotation.set(0, r, 0); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; barn.add(im);
+  };
+  inst(chairFrame, C.oak, chairs); inst(chairPad, C.lav, chairs); inst(stoolGeo, C.oak, stools);
+}
+
+// ---------------------------------------------------------------------------
 // Ground, track, forecourt
 // ---------------------------------------------------------------------------
 {
@@ -452,6 +722,7 @@ lavenderMat.onBeforeCompile = s => {
       const px = x + (r() - 0.5) * 0.16, pz = z + (r() - 0.5) * 0.3;
       if (px > PAD.x0 - 0.5 && px < PAD.x1 + 0.5 && pz > PAD.z0 - 0.5 && pz < PAD.z1 + 0.5) continue;
       if (nearTrack(px, pz, 2.5)) continue;
+      if (px > PLAY.x0 - 0.6 && px < PLAY.x1 + 0.6 && pz > PLAY.z0 - 0.6 && pz < PLAY.z1 + 0.6) continue;
       spots.push([px, pz]);
     }
   }
@@ -576,6 +847,7 @@ solid(-HX, -1, HZ - 0.12, HZ + 0.12); solid(1, GX, HZ - 0.12, HZ + 0.12);   // e
 solid(GX - 0.1, GX + 0.1, -HZ, colZ[2] + 0.2); solid(GX - 0.1, GX + 0.1, colZ[3] - 0.2, HZ);  // garden room glass
 for (const z of colZ) solid(HX - 0.13, HX + 0.13, z - 0.13, z + 0.13);
 for (const sx of [-1, 1]) solid(sx * 3.3 - 0.75, sx * 3.3 + 0.75, HZ + 0.45, HZ + 1.05);
+solids.push(...furnish);
 
 const me = { x: TX, z: 58, yaw: 0, pitch: 0 };
 const BODY = 0.32;
@@ -592,7 +864,10 @@ function faceTo(tx, tz, ty = 2.6) {
 const VIEWS = {
   approach: () => { me.x = TX + 0.4; me.z = 52; faceTo(0.5, HZ, 3.2); },
   entrance: () => { me.x = -0.6; me.z = HZ + 8.5; faceTo(0, HZ, 3.6); },
-  hall: () => { me.x = -2.2; me.z = HZ - 2; faceTo(1.2, -HZ, 2.6); },
+  hall: () => { me.x = -0.9; me.z = HZ - 2.2; faceTo(0.4, STAFF_Z, 2.2); },
+  bar: () => { me.x = -0.4; me.z = 0.6; faceTo(-0.6, STAFF_Z, 2.2); },
+  play: () => { me.x = 7.6; me.z = -2.2; faceTo(6.9, -9.5, 1.0); },
+  playout: () => { me.x = GX + 1.2; me.z = -1.2; faceTo(PLAY.x0 + 4, -7, 1.0); },
   garden: () => { me.x = HX + 1.4; me.z = HZ - 2.2; faceTo(GX - 1, -4, 1.6); },
   field: () => { me.x = GX + 15; me.z = 16; faceTo(2, 0, 3.2); },
 };
@@ -703,8 +978,8 @@ const PANOS = [
   { id: 'gate', name: 'Gate', file: 'pano-gate.jpg', aspect: 4096 / 1756, top: '#8ba4c7', bottom: '#614e3a', yaw: 1.57 },
   { id: 'track', name: 'Track', file: 'pano-track.jpg', aspect: 4096 / 1756, top: '#91a6c6', bottom: '#644f35', yaw: 1.57 },
   { id: 'forecourt', name: 'Forecourt', file: 'pano-forecourt.jpg', aspect: 4096 / 1756, top: '#9eaec8', bottom: '#a68765', yaw: 1.57 },
-  { id: 'hall', name: 'Main hall', file: 'pano-hall.jpg', aspect: 4096 / 1756, top: '#714523', bottom: '#807063', yaw: 2.25 },
-  { id: 'garden', name: 'Garden room', file: 'pano-garden.jpg', aspect: 4096 / 1756, top: '#835029', bottom: '#89796c', yaw: 1.57 },
+  { id: 'hall', name: 'Main hall', file: 'pano-hall.jpg', aspect: 4096 / 1756, top: '#6d3d1a', bottom: '#7a6a5a', yaw: 1.57 },
+  { id: 'garden', name: 'Garden room', file: 'pano-garden.jpg', aspect: 4096 / 1756, top: '#b9c0c8', bottom: '#9f9284', yaw: 1.57 },
   { id: 'field', name: 'Lavender field', file: 'pano-field.jpg', aspect: 4096 / 1756, top: '#889fbf', bottom: '#3b3620', yaw: 1.57 },
 ];
 const pano = { on: false, yaw: 0, pitch: 0, limit: 0.6, scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(72, 1, 0.1, 200), i: 0 };
@@ -764,4 +1039,4 @@ renderer.setAnimationLoop(now => {
   step(dt);
   renderer.render(scene, camera);
 });
-window.__cafe = { me, VIEWS, renderer, pano };
+window.__cafe = { me, VIEWS, renderer, pano, scene, THREE };
