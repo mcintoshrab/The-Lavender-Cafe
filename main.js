@@ -122,45 +122,10 @@ const texField = canvasTex(256, 256, (ctx, w, h) => {
   }
 }, 1 / ROW, 1 / ROW);
 
-// The logo, in pink
-const logoCanvas = document.createElement('canvas'); logoCanvas.width = 2048; logoCanvas.height = 640;
-const texLogo = new THREE.CanvasTexture(logoCanvas);
+// The logo: hand-painted sign (logo 3)
+const LOGO_ASPECT = 2048 / 632;
+const texLogo = new THREE.TextureLoader().load('logo-sign.jpg');
 texLogo.colorSpace = THREE.SRGBColorSpace; texLogo.anisotropy = 8;
-function drawLogo() {
-  const ctx = logoCanvas.getContext('2d'), w = 2048, h = 640;
-  ctx.clearRect(0, 0, w, h);
-  // sprig
-  ctx.save(); ctx.translate(300, 560); ctx.rotate(0.2);
-  ctx.strokeStyle = PINK_DEEP; ctx.lineWidth = 9; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-18, -240, 10, -470); ctx.stroke();
-  ctx.fillStyle = PINK;
-  for (let i = 0; i < 9; i++) {
-    const y = -180 - i * 34, s = 1 - i * 0.07, x = -14 + i * 3;
-    for (const side of [-1, 1]) {
-      ctx.save(); ctx.translate(x + side * 20 * s, y); ctx.rotate(side * 0.55);
-      ctx.beginPath(); ctx.ellipse(0, 0, 13 * s, 30 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    }
-  }
-  ctx.beginPath(); ctx.ellipse(12, -490, 11, 26, 0.05, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  // words
-  ctx.fillStyle = PINK; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.font = 'italic 600 330px "Playfair Display", Georgia, serif';
-  ctx.fillText('Lavender', 1180, 350);
-  ctx.fillStyle = PINK_DEEP;
-  ctx.font = '500 112px "Jost", "Avenir Next", sans-serif';
-  const word = 'CAFE', gap = 150, x0 = 1180 - gap * (word.length - 1) / 2;
-  [...word].forEach((ch, i) => ctx.fillText(ch, x0 + i * gap, 545));
-  ctx.fillRect(1180 - 620, 498, 300, 6); ctx.fillRect(1180 + 320, 498, 300, 6);
-  texLogo.needsUpdate = true;
-}
-drawLogo();
-if (document.fonts && document.fonts.load) {
-  Promise.all([
-    document.fonts.load('italic 600 330px "Playfair Display"'),
-    document.fonts.load('500 112px "Jost"'),
-  ]).then(drawLogo).catch(() => {});
-}
 
 // ---------------------------------------------------------------------------
 // Materials
@@ -178,7 +143,7 @@ const M = {
   track: new THREE.MeshStandardMaterial({ map: texTrack, roughness: 1 }),
   wood: new THREE.MeshStandardMaterial({ color: '#a58d72', roughness: 0.9 }),
   lamp: new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffd9a0', emissiveIntensity: 1.4, roughness: 0.4 }),
-  logo: new THREE.MeshBasicMaterial({ map: texLogo, transparent: true, toneMapped: false, depthWrite: false }),
+  logo: new THREE.MeshStandardMaterial({ map: texLogo, roughness: 0.9 }),
 };
 
 // ---------------------------------------------------------------------------
@@ -338,8 +303,9 @@ for (const s of [-1, 1]) glazed('x', s * 1.0, HZ + 0.05, HZ + 1.02, 0.02, 2.45, 
 gableSegment(HZ + 0.1, M.cladding);
 gableSegment(HZ - 0.1, M.plaster, 0.12).rotation.y = Math.PI;
 // the sign
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6 * 640 / 2048), M.logo);
-sign.position.set(-0.2, H + 0.98, HZ + 0.13); sign.renderOrder = 3; barn.add(sign);
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 5.0 / LOGO_ASPECT), M.logo);
+sign.position.set(0, H + 0.98, HZ + 0.17); barn.add(sign);
+box(5.16, 5.0 / LOGO_ASPECT + 0.16, 0.05, M.wood, 0, H + 0.98, HZ + 0.135, { parent: barn });   // frame
 
 // strip of wall between the hall eaves and the garden room roof
 wall('x', HX, -HZ, HZ, LT_HI + 0.05, H, 1, M.cladding, M.plaster);
@@ -570,7 +536,7 @@ lavenderMat.onBeforeCompile = s => {
   for (const x of [-1.25, 1.25]) box(0.1, 2.0, 0.1, M.wood, x, 1.0, 0, { parent: post });
   box(2.7, 0.95, 0.06, new THREE.MeshStandardMaterial({ color: '#fbf5ee', roughness: 0.8 }), 0, 1.5, 0, { parent: post });
   for (const s of [-1, 1]) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5 * 640 / 2048), M.logo);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6 / LOGO_ASPECT), M.logo);
     p.position.set(0, 1.5, s * 0.035); if (s < 0) p.rotation.y = Math.PI; post.add(p);
   }
 }
