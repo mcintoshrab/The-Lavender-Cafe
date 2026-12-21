@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Lavender Cafe: 3D barn walkthrough</title>
+<meta name="claude:search" content="A 3D walkthrough of an old Dutch barn converted into The Lavender Cafe. You walk around the barn, through the glazed entrance, into the empty main hall and garden room, and out into a field of lavender rows. Soft summer light, cream timber walls, oxide red steel frame, lavender-coloured logo. Six photoreal 360-degree look-around points go from the gate, along the track, to the forecourt, the empty main hall, the garden room and the lavender field. A gallery shows three photoreal concept images and three short photoreal video clips. First-person concept visualisation, architectural walk-through.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;1,600&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" aria-label="3D view of The Lavender Cafe"></canvas>
+
+<header id="brand" aria-hidden="true">
+  <span class="brand-script">Lavender</span>
+  <span class="brand-caps">Cafe</span>
+</header>
+
+<nav id="views" aria-label="Go to a view">
+  <button data-view="approach">Approach</button>
+  <button data-view="entrance">Entrance</button>
+  <button data-view="hall">Main hall</button>
+  <button data-view="garden">Garden room</button>
+  <button data-view="field">Lavender field</button>
+  <button id="open-360" class="accent">360 photo view</button>
+  <button id="open-photos" class="accent">Photoreal views</button>
+</nav>
+
+<nav id="points" aria-label="360 photo points">
+  <button id="pt-prev" aria-label="Previous point">&#8592;</button>
+  <div id="pt-list"></div>
+  <button id="pt-next" aria-label="Next point">&#8594;</button>
+</nav>
+
+<div id="stick" aria-hidden="true"><div id="knob"></div></div>
+
+<p id="hint"></p>
+
+<section id="intro">
+  <div class="intro-card">
+    <p class="intro-kicker">Concept walkthrough</p>
+    <h1><span class="brand-script">Lavender</span> <span class="brand-caps">Cafe</span></h1>
+    <p class="intro-text">The old barn, kept and converted. The inside is empty for now, until the floor plan is ready.</p>
+    <ul class="intro-keys">
+      <li class="for-mouse"><b>Move</b> W A S D or arrow keys</li>
+      <li class="for-mouse"><b>Look</b> drag with the mouse</li>
+      <li class="for-touch"><b>Move</b> drag on the left of the screen</li>
+      <li class="for-touch"><b>Look</b> drag on the right of the screen</li>
+      <li><b>Jump</b> use the buttons at the top</li>
+    </ul>
+    <button id="start">Walk in</button>
+  </div>
+</section>
+
+<section id="photos" hidden aria-label="Photoreal views">
+  <button id="close-photos" aria-label="Close photoreal views">Close</button>
+  <div class="photo-list">
+    <p class="intro-kicker">Photoreal walkthrough clips</p>
+    <figure><video src="clip-approach.mp4" poster="photo-approach.jpg" controls playsinline muted loop preload="metadata" aria-label="Video: a walk along the track towards the cafe"></video><figcaption>Video: along the track</figcaption></figure>
+    <figure><video src="clip-entrance.mp4" poster="photo-entrance.jpg" controls playsinline muted loop preload="metadata" aria-label="Video: a walk across the forecourt to the open doors"></video><figcaption>Video: to the entrance</figcaption></figure>
+    <figure><video src="clip-inside.mp4" poster="photo-inside.jpg" controls playsinline muted loop preload="metadata" aria-label="Video: a walk through the empty main hall"></video><figcaption>Video: inside the empty hall</figcaption></figure>
+    <p class="intro-kicker">Photoreal concept images, made from your site photos</p>
+    <figure><img src="photo-approach.jpg" alt="The converted barn seen from the track, with lavender rows in front" loading="lazy"><figcaption>From the track</figcaption></figure>
+    <figure><img src="photo-entrance.jpg" alt="The entrance gable with the Lavender Cafe sign, open glazed doors and gravel forecourt" loading="lazy"><figcaption>The entrance</figcaption></figure>
+    <figure><img src="photo-inside.jpg" alt="The empty main hall with timber ceiling, red steel frame and glazed garden room" loading="lazy"><figcaption>Inside, empty, looking to the garden room</figcaption></figure>
+  </div>
+</section>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
