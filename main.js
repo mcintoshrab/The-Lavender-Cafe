@@ -41,6 +41,7 @@ camera.rotation.order = 'YXZ';
 // ---------------------------------------------------------------------------
 // Textures drawn on canvases (1 texture unit = 1 metre unless noted)
 // ---------------------------------------------------------------------------
+const animated = [];     // functions (time in seconds) that move people and the airplane
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 function canvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
@@ -630,6 +631,70 @@ const BAR_Z = -6.0, STAFF_Z = -7.75, DEN_Z = -6.2;
     label('Play area', 1.0, 0.26, post, -0.05, 1.3, 0, -Math.PI / 2);
   }
 
+  // === people (3D model only): staff at the bar, children in the play areas ===
+  {
+    const skins = [mat('#f0c9a6'), mat('#c98f62'), mat('#8a5a3c'), mat('#f6d8bd')];
+    const hairs = [mat('#3a2a1e'), mat('#1d1a18'), mat('#b9843f'), mat('#7a4a2a')];
+    // origin at the feet, face to local +Z, height 1.7 before scale
+    function person(g, { shirt, legs, skin = 0, hair = 0, apron = null, hat = false, sit = false, long = false, arms = 0.15 }) {
+      const sk = skins[skin], hr = hairs[hair], hip = sit ? 0.5 : 0.86;
+      for (const s of [-0.1, 0.1]) {
+        if (sit) { box(0.13, 0.13, 0.44, legs, s, hip, 0.2, { parent: g }); box(0.12, 0.42, 0.12, legs, s, hip - 0.24, 0.4, { parent: g }); box(0.12, 0.07, 0.24, C.black, s, hip - 0.47, 0.45, { parent: g }); }
+        else { box(0.14, hip, 0.15, legs, s, hip / 2, 0, { parent: g }); box(0.13, 0.07, 0.26, C.black, s, 0.035, 0.05, { parent: g }); }
+      }
+      cyl(0.17, 0.2, 0.56, shirt, 0, hip + 0.28, 0, g, 14);
+      if (apron) box(0.34, 0.7, 0.03, apron, 0, hip + 0.1, 0.19, { parent: g });
+      for (const s of [-1, 1]) {
+        const a = cyl(0.05, 0.045, 0.56, shirt, s * 0.24, hip + 0.3, 0.06, g, 8); a.rotation.set(-arms * 3, 0, s * 0.16);
+        ball(0.055, sk, s * 0.27, hip + 0.04 + arms * 0.5, 0.06 + arms * 0.75, g);
+      }
+      cyl(0.055, 0.06, 0.1, sk, 0, hip + 0.6, 0, g, 10);
+      ball(0.125, sk, 0, hip + 0.76, 0, g, 1.1);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hr); cap.position.set(0, hip + 0.775, -0.012); cap.castShadow = true; g.add(cap);
+      if (long) box(0.2, 0.26, 0.07, hr, 0, hip + 0.66, -0.1, { parent: g });
+      for (const s of [-0.045, 0.045]) ball(0.014, C.black, s, hip + 0.78, 0.118, g);
+      if (hat) { cyl(0.13, 0.115, 0.16, C.white, 0, hip + 0.94, 0, g, 14); ball(0.14, C.white, 0, hip + 1.04, 0, g, 0.6); }
+      return g;
+    }
+    const kid = (g, o, h = 1.15) => { person(g, o); g.scale.setScalar(h / 1.7); return g; };
+    // pizza chef at the oven, and a server behind the cake display
+    person(group(-2.35, -6.72, -2.2), { shirt: C.white, legs: C.aub, skin: 1, hair: 1, apron: C.lavDeep, hat: true, arms: 0.3 });
+    person(group(0.95, -6.74, 0), { shirt: C.lav, legs: C.aub, skin: 0, hair: 2, apron: C.cream, long: true, arms: 0.28 });
+    // play den
+    const P = PLAY, cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2;
+    const jump1 = kid(group(7.95, -9.45, -0.6), { shirt: C.yellow, legs: C.blue, skin: 3, hair: 3, long: true, arms: 0.5 }, 1.1);
+    kid(group(5.55, -9.15, -Math.PI / 2, barn, FY + 0.13), { shirt: C.red, legs: C.blue, skin: 2, hair: 1, sit: true }, 1.05);
+    kid(group(5.75, -7.15, Math.PI / 2, barn, FY + 0.88), { shirt: C.green, legs: C.aub, skin: 0, hair: 2, arms: 0.4 }, 1.0);
+    // outside play area
+    const jump2 = kid(group(P.x1 - 1.9, cz + 1.4, 2.4, scene, 0), { shirt: C.rose, legs: C.lavDeep, skin: 1, hair: 0, long: true, arms: 0.5 }, 1.2);
+    kid(group(cx + 1.95, P.z0 + 2.2, 0, scene, 0.14), { shirt: C.blue, legs: C.choc, skin: 3, hair: 2, sit: true }, 1.1);
+    const run = kid(group(13.6, -7.2, 0, scene, 0), { shirt: C.yellow, legs: C.green, skin: 2, hair: 1, arms: 0.35 }, 1.2);
+    const chase = kid(group(13.6, -7.2, 0, scene, 0), { shirt: C.lav, legs: C.blue, skin: 0, hair: 3, long: true, arms: 0.35 }, 1.05);
+    const hop = (g, base, t, ph) => { const u = (t * 0.9 + ph) % 1; g.position.y = base + 4 * u * (1 - u) * 0.55; g.rotation.y += 0.004; };
+    animated.push(t => {
+      hop(jump1, FY + 0.57, t, 0); hop(jump2, 0.57, t, 0.45);
+      [[run, 0], [chase, 2.1]].forEach(([g, ph]) => {
+        const a = -t * 1.1 + ph; g.position.set(13.6 + Math.cos(a) * 1.05, Math.abs(Math.sin(t * 9 + ph)) * 0.06, -7.2 + Math.sin(a) * 1.05);
+        g.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a));
+      });
+    });
+    animated[animated.length - 1](0);
+  }
+
+  // === small sign on the front: who made the design ===
+  {
+    const w = 1.25, h = 0.5;
+    const t = canvasTex(512, 205, (ctx, cw, ch) => {
+      ctx.fillStyle = '#fbf5ee'; ctx.fillRect(0, 0, cw, ch); ctx.strokeStyle = '#b9a6ea'; ctx.lineWidth = 6; ctx.strokeRect(12, 12, cw - 24, ch - 24);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#7a6a8a';
+      ctx.font = '500 34px "Jost", "Avenir Next", "Helvetica Neue", sans-serif'; ctx.fillText('DESIGNED BY', cw / 2, 64);
+      ctx.fillStyle = '#5a3f9e'; ctx.font = 'italic 600 56px "Playfair Display", Georgia, serif'; ctx.fillText('Syd and Annabelle', cw / 2, 130, cw * 0.86);
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+    m.position.set(3.45, 1.75, HZ + 0.19); barn.add(m);
+    box(w + 0.1, h + 0.1, 0.04, M.wood, 3.45, 1.75, HZ + 0.165, { parent: barn });
+  }
+
   // === blue neon heart lights ===
   {
     const neonBlue = new THREE.MeshBasicMaterial({ color: '#4fb4ff', toneMapped: false });
@@ -724,23 +789,61 @@ function paint(geom, fn) {
   for (let i = 0; i < p.count; i++) { fn(col, p.getY(i)); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g;
 }
-function bushGeometry(seed, spikes) {
-  const r = rng(seed), parts = [];
-  const green = new THREE.Color('#4f6a48'), leaf = new THREE.Color('#7d8f7a'), bloom = new THREE.Color('#7f6cba');
-  const deep = new THREE.Color('#6a56a8'), mid = new THREE.Color('#8672c4'), tip = new THREE.Color('#b4a3e0');
-  const dome = new THREE.SphereGeometry(0.46, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2); dome.scale(1, 0.9, 1);
-  parts.push(paint(dome, (c, y) => { c.copy(green).lerp(leaf, Math.min(1, y / 0.1)); if (y > 0.08) c.lerp(bloom, Math.min(1, (y - 0.08) / 0.14)); c.offsetHSL(0, 0, (r() - 0.5) * 0.07); }));
-  for (let k = 0; k < spikes; k++) {
-    const h = 0.16 + r() * 0.16, tilt = Math.sqrt(r()) * 1.15, phi = r() * Math.PI * 2;
-    const cone = new THREE.ConeGeometry(0.02, h, 3, 1, true); cone.translate(0, h / 2, 0);
-    const g = paint(cone, (c, y) => { const t = y / h; c.copy(r() > 0.5 ? deep : mid).lerp(tip, t); });
-    g.rotateZ(-tilt); g.translate(Math.sin(tilt) * 0.44, Math.cos(tilt) * 0.39, 0); g.rotateY(phi);
-    parts.push(g);
+// A lavender plant: a low mound with a speckled bloom texture, plus crossed cards that show many fine flower stems.
+const texLavender = (() => {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
+  const g = cv.getContext('2d'), r = rng(31);
+  const purples = ['#5f4aa0', '#6f5ab2', '#7d68c0', '#8a76cc', '#9a88d6', '#ad9be2'];
+  // left half: side view on a clear background
+  for (let i = 0; i < 260; i++) {              // grey-green leaves in the lower part
+    const a = (r() - 0.5) * 2.5, len = 60 + r() * 130, x0 = 256 + (r() - 0.5) * 150;
+    g.strokeStyle = ['#56704e', '#6b8262', '#7f937a', '#4a6244'][i % 4]; g.lineWidth = 3 + r() * 3; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x0, 512); g.quadraticCurveTo(x0 + Math.sin(a) * len * 0.4, 512 - len * 0.6, x0 + Math.sin(a) * len, 512 - Math.cos(a) * len * 0.75); g.stroke();
   }
-  return merge(parts);
+  for (let i = 0; i < 150; i++) {              // stems with flower spikes
+    const a = (r() - 0.5) * 2.2, len = 250 + r() * 230, x0 = 256 + (r() - 0.5) * 120;
+    const x1 = Math.max(10, Math.min(502, x0 + Math.sin(a) * len * 0.62)), y1 = Math.max(12, 512 - Math.cos(a * 0.8) * len);
+    const mx = x0 + (x1 - x0) * 0.35, my = 512 - (512 - y1) * 0.6;
+    g.strokeStyle = '#6f8a62'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(x0, 500); g.quadraticCurveTo(mx, my, x1, y1); g.stroke();
+    const n = 7 + Math.floor(r() * 5), dx = (x1 - mx) / 14, dy = (y1 - my) / 14;
+    for (let k = 0; k < n; k++) {
+      const t = k / n; g.fillStyle = purples[Math.min(5, Math.floor(r() * 3 + t * 3))];
+      g.beginPath(); g.ellipse(x1 - dx * k * 0.75 + (r() - 0.5) * 3, y1 - dy * k * 0.75, 3.2 + (1 - t) * 3.2 * (0.5 + t), 4.2, 0, 0, 6.3); g.fill();
+    }
+  }
+  // right half: bloom seen from above
+  g.fillStyle = '#566b4f'; g.fillRect(512, 0, 512, 512);
+  for (let i = 0; i < 5200; i++) {
+    g.fillStyle = r() < 0.12 ? '#6f8565' : purples[Math.floor(r() * 6)];
+    g.beginPath(); g.ellipse(512 + r() * 512, r() * 512, 2 + r() * 4, 2 + r() * 3, r() * 3, 0, 6.3); g.fill();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+})();
+function bushGeometry(seed) {
+  const r = rng(seed), pos = [], nor = [], uv = [];
+  const dome = new THREE.SphereGeometry(0.4, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed();
+  const dp = dome.attributes.position, dn = dome.attributes.normal;
+  for (let i = 0; i < dp.count; i++) {
+    const x = dp.getX(i), y = dp.getY(i) * 1.05, z = dp.getZ(i);
+    pos.push(x, y, z); nor.push(dn.getX(i) * 0.5, 0.6 + dn.getY(i) * 0.4, dn.getZ(i) * 0.5);
+    uv.push(0.5 + (x / 0.4 * 0.5 + 0.5) * 0.5, z / 0.4 * 0.5 + 0.5);
+  }
+  const cards = 4, w = 0.5, h = 0.64;
+  for (let k = 0; k < cards; k++) {
+    const a = (k / cards) * Math.PI + (r() - 0.5) * 0.3, cx = Math.cos(a) * w, cz = Math.sin(a) * w, flip = r() > 0.5;
+    const P = [[-cx, 0, -cz, 0, 0], [cx, 0, cz, 1, 0], [cx, h, cz, 1, 1], [-cx, h, -cz, 0, 1]];
+    for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
+      const q = P[i]; pos.push(q[0], q[1], q[2]); nor.push(0, 1, 0); uv.push((flip ? 1 - q[3] : q[3]) * 0.5, q[4]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
 }
 const wind = { value: 0 };
-const lavenderMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const lavenderMat = new THREE.MeshLambertMaterial({ map: texLavender, alphaTest: 0.4 });
 lavenderMat.onBeforeCompile = s => {
   s.uniforms.uTime = wind;
   s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -1114,6 +1217,41 @@ const bees = (() => {
   };
 })();
 bees(0);
+
+// Airplane with a banner. It flies a slow circle round the barn.
+{
+  const g = new THREE.Group(); scene.add(g);
+  const white = new THREE.MeshStandardMaterial({ color: '#f7f5f0', roughness: 0.5 }), lav = new THREE.MeshStandardMaterial({ color: '#8a6fd0', roughness: 0.6 });
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+  const fus = add(new THREE.CylinderGeometry(0.75, 0.32, 7.2, 14), white, 0, 0, -0.4); fus.rotation.x = Math.PI / 2;
+  add(new THREE.SphereGeometry(0.75, 14, 10), lav, 0, 0, 3.2).scale.set(1, 1, 1.5);
+  add(new THREE.SphereGeometry(0.6, 12, 8), new THREE.MeshStandardMaterial({ color: '#7fb0d8', roughness: 0.15 }), 0, 0.55, 1.7).scale.set(0.95, 0.8, 1.7);
+  add(new THREE.BoxGeometry(11.5, 0.16, 1.7), lav, 0, 0.95, 1.5);
+  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), white, s * 2.2, 0.3, 1.5).rotation.z = s * 0.9;
+  add(new THREE.BoxGeometry(4.0, 0.12, 1.0), lav, 0, 0.15, -3.6);
+  add(new THREE.BoxGeometry(0.12, 1.5, 1.1), lav, 0, 0.8, -3.6);
+  const prop = add(new THREE.BoxGeometry(2.6, 0.16, 0.05), new THREE.MeshStandardMaterial({ color: '#2a2630' }), 0, 0, 4.36);
+  const L = 26, Hh = 3.6, gap = 9;
+  const tex = canvasTex(2048, 284, (ctx, cw, ch) => {
+    ctx.fillStyle = '#fbf5ee'; ctx.fillRect(0, 0, cw, ch); ctx.fillStyle = '#8a6fd0'; ctx.fillRect(0, 0, cw, 16); ctx.fillRect(0, ch - 16, cw, 16);
+    ctx.fillStyle = '#5a3f9e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'italic 600 150px "Playfair Display", Georgia, serif'; ctx.fillText('Welcome to the Lavender Cafe', cw / 2, ch / 2 + 8, cw * 0.94);
+  });
+  const bm = new THREE.MeshBasicMaterial({ map: tex });
+  for (const s of [1, -1]) { const b = add(new THREE.PlaneGeometry(L, Hh), bm, s * 0.02, -0.4, -(gap + L / 2)); b.rotation.y = s * Math.PI / 2; }
+  const rope = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -4), new THREE.Vector3(0, 1.4, -gap), new THREE.Vector3(0, 0, -4), new THREE.Vector3(0, -2.2, -gap)]);
+  g.add(new THREE.LineSegments(rope, new THREE.LineBasicMaterial({ color: '#3a3440' })));
+  g.traverse(o => { o.frustumCulled = false; });
+  const R = 62, Y = 30;
+  animated.push(t => {
+    const a = -t * 0.085 + 0.9;
+    g.position.set(Math.cos(a) * R, Y + Math.sin(t * 0.4) * 1.2, Math.sin(a) * R + 6);
+    g.rotation.set(0, Math.atan2(Math.sin(a), -Math.cos(a)), 0.1, 'YXZ');
+    prop.rotation.z = t * 40;
+  });
+  animated[animated.length - 1](0);
+}
+let showTime = 0;
 panoReady = true; resize();
 let last = performance.now();
 renderer.setAnimationLoop(now => {
@@ -1128,6 +1266,7 @@ renderer.setAnimationLoop(now => {
   }
   step(dt);
   bees(calm ? 0 : wind.value);
+  if (!calm) { showTime += dt; for (const f of animated) f(showTime); }
   renderer.render(scene, camera);
 });
 window.__cafe = { me, VIEWS, renderer, pano, scene, THREE };
